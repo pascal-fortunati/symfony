@@ -183,3 +183,50 @@ volumes:
   nginx_logs:
 ```
 - Déclare les volumes nommés utilisés plus haut. Ils sont gérés par Docker et conservent les données (base, cache, logs) indépendamment du cycle de vie des conteneurs.
+
+---
+
+## Étape 4 — Explication du fichier `nginx/default.conf`
+
+Ce fichier configure le serveur web Nginx pour servir l'application Symfony et
+transmettre l'exécution du PHP au conteneur `app` (PHP-FPM). Explication ligne
+par ligne.
+
+```nginx
+server {
+    listen 80;
+    server_name localhost;
+    root /var/www/html/public;
+
+    index index.php index.html;
+
+    location / {
+        try_files $uri /index.php$is_args$args;
+    }
+
+    location ~ \.php$ {
+        include fastcgi_params;
+        fastcgi_pass app:9000;
+        fastcgi_index index.php;
+        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+    }
+
+    location ~ /\.ht {
+        deny all;
+    }
+}
+```
+
+- `server { ... }` — définit un bloc de configuration pour un site web (un hôte virtuel).
+- `listen 80;` — Nginx écoute les requêtes HTTP sur le port 80 à l'intérieur du conteneur.
+- `server_name localhost;` — nom d'hôte traité par ce bloc serveur (ici `localhost`).
+- `root /var/www/html/public;` — racine des fichiers servis : le dossier `public/` de Symfony, qui contient le point d'entrée `index.php`.
+- `index index.php index.html;` — fichiers recherchés par défaut quand on demande un dossier (priorité à `index.php`).
+- `location / { ... }` — règle appliquée à toutes les URL.
+  - `try_files $uri /index.php$is_args$args;` — tente d'abord de servir le fichier réel demandé (`$uri`) ; s'il n'existe pas, redirige vers `index.php` en conservant les paramètres de l'URL (`$is_args$args`). C'est le mécanisme de routage (front controller) de Symfony.
+- `location ~ \.php$ { ... }` — règle appliquée à toutes les URL se terminant par `.php`.
+  - `include fastcgi_params;` — charge les paramètres FastCGI standard fournis par Nginx.
+  - `fastcgi_pass app:9000;` — transmet l'exécution du PHP au service `app` (PHP-FPM) sur le port 9000, via le réseau Docker.
+  - `fastcgi_index index.php;` — fichier PHP par défaut si l'URL pointe vers un dossier.
+  - `fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;` — indique à PHP-FPM le chemin absolu du script à exécuter.
+- `location ~ /\.ht { deny all; }` — interdit l'accès aux fichiers commençant par `.ht` (comme `.htaccess` / `.htpasswd`), pour des raisons de sécurité.
