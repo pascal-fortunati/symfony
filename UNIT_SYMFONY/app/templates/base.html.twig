@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="fr">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>{% block title %}UNIT Symfony{% endblock %}</title>
+        <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 128 128%22><text y=%221.2em%22 font-size=%2296%22>⚫️</text><text y=%221.3em%22 x=%220.2em%22 font-size=%2276%22 fill=%22%23fff%22>sf</text></svg>">
+        <style>
+            :root {
+                --bg: #0f172a;
+                --bg-soft: #1e293b;
+                --primary: #6366f1;
+                --primary-hover: #4f46e5;
+                --text: #e2e8f0;
+                --muted: #94a3b8;
+                --card: #ffffff;
+                --card-text: #1e293b;
+            }
+            * { margin: 0; padding: 0; box-sizing: border-box; }
+            body {
+                font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+                color: var(--text);
+                background: var(--bg);
+                min-height: 100vh;
+                display: flex;
+                flex-direction: column;
+            }
+            /* ----- Barre de navigation ----- */
+            .navbar {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                padding: 1rem 2.5rem;
+                background: rgba(15, 23, 42, 0.85);
+                backdrop-filter: blur(10px);
+                border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+                position: sticky;
+                top: 0;
+                z-index: 10;
+            }
+            .navbar .brand {
+                font-size: 1.25rem;
+                font-weight: 700;
+                color: #fff;
+                text-decoration: none;
+                letter-spacing: -0.5px;
+            }
+            .navbar .brand span { color: var(--primary); }
+            .nav-right {
+                display: flex;
+                align-items: center;
+                gap: 1rem;
+            }
+            .nav-user { color: var(--muted); font-size: 0.9rem; }
+            .btn {
+                display: inline-block;
+                padding: 0.6rem 1.4rem;
+                border-radius: 8px;
+                font-weight: 600;
+                font-size: 0.95rem;
+                text-decoration: none;
+                cursor: pointer;
+                border: none;
+                transition: background 0.2s, transform 0.1s;
+            }
+            .btn-primary { background: var(--primary); color: #fff; }
+            .btn-primary:hover { background: var(--primary-hover); transform: translateY(-1px); }
+            .btn-ghost { background: transparent; color: var(--text); border: 1px solid rgba(255,255,255,0.2); }
+            .btn-ghost:hover { background: rgba(255,255,255,0.08); }
+            /* ----- Contenu ----- */
+            main { flex: 1; display: flex; flex-direction: column; }
+            .hero {
+                flex: 1;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                text-align: center;
+                padding: 4rem 2rem;
+                background: radial-gradient(ellipse at top, #1e293b 0%, #0f172a 70%);
+            }
+            .hero h1 {
+                font-size: clamp(2.2rem, 5vw, 3.5rem);
+                font-weight: 800;
+                color: #fff;
+                line-height: 1.1;
+                margin-bottom: 1.2rem;
+                letter-spacing: -1px;
+            }
+            .hero h1 .accent {
+                background: linear-gradient(135deg, #818cf8, #6366f1);
+                -webkit-background-clip: text;
+                background-clip: text;
+                -webkit-text-fill-color: transparent;
+            }
+            .hero p { font-size: 1.2rem; color: var(--muted); max-width: 540px; margin-bottom: 2.5rem; }
+            /* ----- Cartes (pages admin / user) ----- */
+            .panel {
+                flex: 1;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                padding: 3rem 2rem;
+            }
+            .card {
+                background: var(--card);
+                color: var(--card-text);
+                border-radius: 16px;
+                padding: 2.5rem;
+                width: 100%;
+                max-width: 440px;
+                box-shadow: 0 20px 60px rgba(0, 0, 0, 0.4);
+            }
+            .card h2 { font-size: 1.6rem; margin-bottom: 0.5rem; }
+            .badge {
+                display: inline-block;
+                padding: 0.25rem 0.75rem;
+                border-radius: 999px;
+                font-size: 0.8rem;
+                font-weight: 700;
+                margin-bottom: 1.2rem;
+            }
+            .badge-admin { background: #fee2e2; color: #b91c1c; }
+            .badge-user { background: #dbeafe; color: #1d4ed8; }
+            .card p { color: #475569; line-height: 1.6; margin-bottom: 0.6rem; }
+            /* ----- Formulaire de connexion ----- */
+            .form-group { margin-bottom: 1.2rem; }
+            .form-group label { display: block; font-size: 0.9rem; font-weight: 600; margin-bottom: 0.4rem; color: #334155; }
+            .form-group input {
+                width: 100%;
+                padding: 0.75rem 1rem;
+                border: 1px solid #cbd5e1;
+                border-radius: 8px;
+                font-size: 1rem;
+                transition: border 0.2s;
+            }
+            .form-group input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(99,102,241,0.15); }
+            .btn-block { width: 100%; text-align: center; padding: 0.8rem; font-size: 1rem; }
+            .alert { padding: 0.8rem 1rem; border-radius: 8px; margin-bottom: 1.2rem; font-size: 0.9rem; }
+            .alert-danger { background: #fee2e2; color: #b91c1c; }
+            .hint { margin-top: 1.5rem; font-size: 0.85rem; color: #64748b; text-align: center; line-height: 1.6; }
+            footer { text-align: center; padding: 1.5rem; color: var(--muted); font-size: 0.85rem; }
+        </style>
+        {% block stylesheets %}{% endblock %}
+        {% block javascripts %}
+            {% block importmap %}{{ importmap('app') }}{% endblock %}
+        {% endblock %}
+    </head>
+    <body>
+        <nav class="navbar">
+            <a href="{{ path('app_home') }}" class="brand"><span>Symfony</span></a>
+            <div class="nav-right">
+                {% if app.user %}
+                    <span class="nav-user">{{ app.user.userIdentifier }}</span>
+                    <a href="{{ path('app_dashboard') }}" class="btn btn-ghost">Mon espace</a>
+                    <a href="{{ path('app_logout') }}" class="btn btn-primary">Déconnexion</a>
+                {% else %}
+                    <a href="{{ path('app_login') }}" class="btn btn-primary">Connexion</a>
+                {% endif %}
+            </div>
+        </nav>
+        <main>
+            {% block body %}{% endblock %}
+        </main>
+        <footer>© {{ "now"|date("Y") }} — Projet Docker &amp; Symfony</footer>
+    </body>
+</html>

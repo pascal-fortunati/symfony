@@ -1,0 +1,14 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Espace utilisateur — UNIT Symfony{% endblock %}
+
+{% block body %}
+    <section class="panel">
+        <div class="card">
+            <span class="badge badge-user">UTILISATEUR</span>
+            <h2>Espace utilisateur</h2>
+            <p>Bonjour <strong>{{ app.user.userIdentifier }}</strong>.</p>
+            <p>Vous êtes connecté avec le rôle <strong>ROLE_USER</strong>. Bienvenue dans votre espace personnel.</p>
+        </div>
+    </section>
+{% endblock %}

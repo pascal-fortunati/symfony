@@ -1,0 +1,11 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Accueil — UNIT Symfony{% endblock %}
+
+{% block body %}
+    <section class="hero">
+        <h1>Bienvenue sur <span class="accent">Symfony</span></h1>
+        <p>Une application Symfony 7.4 conteneurisée avec Docker, avec ses espaces sécurisés administrateur et utilisateur.</p>
+        <a href="{{ path('app_login') }}" class="btn btn-primary">Se connecter</a>
+    </section>
+{% endblock %}

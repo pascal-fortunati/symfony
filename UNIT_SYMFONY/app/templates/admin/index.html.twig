@@ -1,0 +1,14 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Espace administrateur — UNIT Symfony{% endblock %}
+
+{% block body %}
+    <section class="panel">
+        <div class="card">
+            <span class="badge badge-admin">ADMINISTRATEUR</span>
+            <h2>Espace administrateur</h2>
+            <p>Bonjour <strong>{{ app.user.userIdentifier }}</strong>.</p>
+            <p>Vous êtes connecté avec le rôle <strong>ROLE_ADMIN</strong>. Cette page n'est accessible qu'aux administrateurs.</p>
+        </div>
+    </section>
+{% endblock %}
