@@ -230,3 +230,40 @@ server {
   - `fastcgi_index index.php;` — fichier PHP par défaut si l'URL pointe vers un dossier.
   - `fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;` — indique à PHP-FPM le chemin absolu du script à exécuter.
 - `location ~ /\.ht { deny all; }` — interdit l'accès aux fichiers commençant par `.ht` (comme `.htaccess` / `.htpasswd`), pour des raisons de sécurité.
+
+---
+
+## Étape 5 — Explication du fichier `Dockerfile`
+
+Ce fichier construit une image PHP personnalisée à partir de l'image officielle,
+en y ajoutant Composer (le gestionnaire de dépendances de Symfony) et les outils
+nécessaires. Explication ligne par ligne et justification.
+
+```dockerfile
+FROM php:8.2-fpm
+# Installer Composer
+RUN apt-get update && apt-get install -y curl unzip git
+RUN curl -sS https://getcomposer.org/installer | php \
+    && mv composer.phar /usr/local/bin/composer
+```
+
+- `FROM php:8.2-fpm` — image de base : PHP 8.2 en version FPM.
+  - **Pourquoi ?** C'est la version PHP attendue par Symfony et le format FPM permet à Nginx de lui déléguer l'exécution du PHP.
+- `# Installer Composer` — commentaire décrivant l'objectif de l'étape suivante.
+- `RUN apt-get update && apt-get install -y curl unzip git` — met à jour la liste des paquets puis installe `curl`, `unzip` et `git`.
+  - **Pourquoi ?** `curl` sert à télécharger l'installateur de Composer, `unzip` à décompresser les archives des dépendances, et `git` est requis par Composer pour récupérer certains paquets depuis leurs dépôts.
+  - L'option `-y` répond automatiquement « oui » aux invites pour permettre une construction non interactive.
+- `RUN curl -sS https://getcomposer.org/installer | php \` — télécharge l'installateur officiel de Composer et l'exécute avec PHP.
+  - `-sS` rend `curl` silencieux tout en affichant les éventuelles erreurs ; le `\` indique que la commande continue à la ligne suivante.
+- `    && mv composer.phar /usr/local/bin/composer` — déplace l'exécutable généré dans un dossier du `PATH` et le renomme `composer`.
+  - **Pourquoi ?** Pour pouvoir invoquer Composer simplement avec la commande `composer` depuis n'importe où dans le conteneur.
+
+### Pourquoi utiliser ce Dockerfile ?
+L'image officielle `php:8.2-fpm` ne contient pas Composer ni les outils de
+build. Ce Dockerfile permet de **personnaliser l'image** une fois pour toutes,
+afin de disposer d'un environnement prêt à installer les dépendances Symfony
+(`composer install`) et à exécuter les commandes du framework.
+
+> Remarque : pour que Docker Compose utilise cette image personnalisée, le
+> service `app` doit être construit à partir de ce `Dockerfile` (via une clé
+> `build: .` à la place de `image: php:8.2-fpm`).
