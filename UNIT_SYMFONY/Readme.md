@@ -1,6 +1,7 @@
 # UNIT_SYMFONY
 
-Projet Symfony conteneurisé avec Docker. L'environnement de développement est
+Application **Symfony 7.4** conteneurisée avec Docker, avec authentification et
+espaces sécurisés **administrateur** et **utilisateur**. L'environnement est
 entièrement décrit par Docker Compose : un serveur PHP-FPM pour exécuter
 Symfony, un serveur web Nginx, une base de données MySQL et deux outils
 d'administration de base de données (Adminer et phpMyAdmin).
@@ -11,16 +12,29 @@ d'administration de base de données (Adminer et phpMyAdmin).
 UNIT_SYMFONY/
 ├── Readme.md            # Ce fichier (documentation du projet)
 ├── docker-compose.yml   # Définition des services Docker
-├── Dockerfile           # Image PHP personnalisée (avec Composer)
+├── Dockerfile           # Image PHP personnalisée (extensions + Composer)
 ├── nginx/
 │   └── default.conf     # Configuration du serveur web Nginx
+├── Screenshot/          # Captures d'écran utilisées dans ce README
 └── app/                 # Code source de l'application Symfony
+    ├── src/
+    │   ├── Controller/  # HomeController, SecurityController, AdminController, UserController...
+    │   ├── Entity/      # User (email, rôles, mot de passe)
+    │   └── DataFixtures/# Comptes de test admin + user
+    ├── config/packages/security.yaml  # Pare-feu, login, contrôle d'accès
+    ├── templates/       # Pages Twig (accueil, login, admin, user)
+    └── migrations/      # Migrations Doctrine
 ```
 
 ## Démarrage rapide
 
 ```bash
-docker compose up -d
+# Construit l'image personnalisée et démarre tous les services
+docker compose up -d --build
+
+# Crée le schéma de base et les comptes de test
+docker exec symfony_app php bin/console doctrine:migrations:migrate --no-interaction
+docker exec symfony_app php bin/console doctrine:fixtures:load --no-interaction
 ```
 
 | Service       | URL d'accès                  |
@@ -29,6 +43,13 @@ docker compose up -d
 | Adminer       | http://localhost:8081        |
 | phpMyAdmin    | http://localhost:8082        |
 | MySQL         | localhost:3306               |
+
+### Comptes de démonstration
+
+| Compte | Email | Mot de passe | Rôle |
+|---|---|---|---|
+| Administrateur | `admin@admin.com` | `password` | `ROLE_ADMIN` |
+| Utilisateur | `user@user.com` | `password` | `ROLE_USER` |
 
 ---
 
