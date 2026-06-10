@@ -37,19 +37,19 @@ docker exec symfony_app php bin/console doctrine:migrations:migrate --no-interac
 docker exec symfony_app php bin/console doctrine:fixtures:load --no-interaction
 ```
 
-| Service       | URL d'accès                  |
-|---------------|------------------------------|
-| Application   | http://localhost:8080        |
-| Adminer       | http://localhost:8081        |
-| phpMyAdmin    | http://localhost:8082        |
-| MySQL         | localhost:3306               |
+| Service     | URL d'accès           |
+| ----------- | --------------------- |
+| Application | http://localhost:8080 |
+| Adminer     | http://localhost:8081 |
+| phpMyAdmin  | http://localhost:8082 |
+| MySQL       | localhost:3306        |
 
 ### Comptes de démonstration
 
-| Compte | Email | Mot de passe | Rôle |
-|---|---|---|---|
-| Administrateur | `admin@admin.com` | `password` | `ROLE_ADMIN` |
-| Utilisateur | `user@user.com` | `password` | `ROLE_USER` |
+| Compte         | Email             | Mot de passe | Rôle         |
+| -------------- | ----------------- | ------------ | ------------ |
+| Administrateur | `admin@admin.com` | `password`   | `ROLE_ADMIN` |
+| Utilisateur    | `user@user.com`   | `password`   | `ROLE_USER`  |
 
 ---
 
@@ -59,23 +59,26 @@ Ce fichier décrit l'ensemble des services (conteneurs) qui composent
 l'environnement. Voici l'explication ligne par ligne.
 
 ### `services:`
+
 Bloc racine qui regroupe la définition de tous les conteneurs du projet.
 
 ### Service `app` (PHP-FPM — le cœur de Symfony)
+
 ```yaml
-  app:
-    build:
-      context: .
-    image: symfony_app:latest
-    container_name: symfony_app
-    working_dir: /var/www/html
-    volumes:
-      - ./app:/var/www/html
-      - app_logs:/var/log/php
-      - app_cache:/var/www/html/var
-    networks:
-      - symfony_network
+app:
+  build:
+    context: .
+  image: symfony_app:latest
+  container_name: symfony_app
+  working_dir: /var/www/html
+  volumes:
+    - ./app:/var/www/html
+    - app_logs:/var/log/php
+    - app_cache:/var/www/html/var
+  networks:
+    - symfony_network
 ```
+
 - `app:` — nom du service ; c'est lui qui exécute le code PHP de Symfony.
 - `build: context: .` — construit une image personnalisée à partir du `Dockerfile`
   situé à la racine du projet (au lieu d'utiliser directement `php:8.3-fpm`). C'est
@@ -92,21 +95,23 @@ Bloc racine qui regroupe la définition de tous les conteneurs du projet.
 - `networks: symfony_network` — rattache le conteneur au réseau privé du projet.
 
 ### Service `webserver` (Nginx — le serveur web)
+
 ```yaml
-  webserver:
-    image: nginx:stable
-    container_name: symfony_webserver
-    ports:
-      - "8080:80"
-    volumes:
-      - ./app:/var/www/html
-      - ./nginx:/etc/nginx/conf.d
-      - nginx_logs:/var/log/nginx
-    depends_on:
-      - app
-    networks:
-      - symfony_network
+webserver:
+  image: nginx:stable
+  container_name: symfony_webserver
+  ports:
+    - "8080:80"
+  volumes:
+    - ./app:/var/www/html
+    - ./nginx:/etc/nginx/conf.d
+    - nginx_logs:/var/log/nginx
+  depends_on:
+    - app
+  networks:
+    - symfony_network
 ```
+
 - `image: nginx:stable` — image officielle Nginx en version stable.
 - `ports: "8080:80"` — expose le port 80 du conteneur sur le port 8080 de la machine (accès via http://localhost:8080).
 - `volumes:`
@@ -117,22 +122,24 @@ Bloc racine qui regroupe la définition de tous les conteneurs du projet.
 - `networks: symfony_network` — rattache Nginx au réseau privé du projet.
 
 ### Service `database` (MySQL — la base de données)
+
 ```yaml
-  database:
-    image: mysql:8.0
-    container_name: symfony_db
-    environment:
-      MYSQL_ROOT_PASSWORD: root
-      MYSQL_DATABASE: symfony
-      MYSQL_USER: symfony
-      MYSQL_PASSWORD: symfony
-    ports:
-      - "3306:3306"
-    volumes:
-      - db_data:/var/lib/mysql
-    networks:
-      - symfony_network
+database:
+  image: mysql:8.0
+  container_name: symfony_db
+  environment:
+    MYSQL_ROOT_PASSWORD: root
+    MYSQL_DATABASE: symfony
+    MYSQL_USER: symfony
+    MYSQL_PASSWORD: symfony
+  ports:
+    - "3306:3306"
+  volumes:
+    - db_data:/var/lib/mysql
+  networks:
+    - symfony_network
 ```
+
 - `image: mysql:8.0` — image officielle MySQL version 8.0.
 - `environment:` — variables d'initialisation de la base :
   - `MYSQL_ROOT_PASSWORD: root` — mot de passe du super-utilisateur `root`.
@@ -143,18 +150,20 @@ Bloc racine qui regroupe la définition de tous les conteneurs du projet.
 - `networks: symfony_network` — rattache la base au réseau privé.
 
 ### Service `adminer` (outil d'administration de BDD léger)
+
 ```yaml
-  adminer:
-    image: adminer
-    container_name: symfony_adminer
-    restart: always
-    ports:
-      - "8081:8080"
-    depends_on:
-      - database
-    networks:
-      - symfony_network
+adminer:
+  image: adminer
+  container_name: symfony_adminer
+  restart: always
+  ports:
+    - "8081:8080"
+  depends_on:
+    - database
+  networks:
+    - symfony_network
 ```
+
 - `image: adminer` — interface web légère pour gérer la base de données.
 - `restart: always` — redémarre automatiquement le conteneur s'il s'arrête.
 - `ports: "8081:8080"` — accessible via http://localhost:8081.
@@ -162,26 +171,28 @@ Bloc racine qui regroupe la définition de tous les conteneurs du projet.
 - `networks: symfony_network` — sur le même réseau pour joindre MySQL.
 
 ### Service `phpmyadmin` (outil d'administration de BDD complet)
+
 ```yaml
-  phpmyadmin:
-    image: phpmyadmin/phpmyadmin
-    container_name: symfony_phpmyadmin
-    restart: always
-    ports:
-      - "8082:80"
-    environment:
-      PMA_HOST: symfony_db
-      MYSQL_ROOT_PASSWORD: root
-      PMA_PMADB: phpmyadmin
-      PMA_CONTROLUSER: symfony
-      PMA_CONTROLPASS: symfony
-    depends_on:
-      - database
-    networks:
-      - symfony_network
-    volumes:
-      - phpmyadmin_data:/var/lib/phpmyadmin
+phpmyadmin:
+  image: phpmyadmin/phpmyadmin
+  container_name: symfony_phpmyadmin
+  restart: always
+  ports:
+    - "8082:80"
+  environment:
+    PMA_HOST: symfony_db
+    MYSQL_ROOT_PASSWORD: root
+    PMA_PMADB: phpmyadmin
+    PMA_CONTROLUSER: symfony
+    PMA_CONTROLPASS: symfony
+  depends_on:
+    - database
+  networks:
+    - symfony_network
+  volumes:
+    - phpmyadmin_data:/var/lib/phpmyadmin
 ```
+
 - `image: phpmyadmin/phpmyadmin` — interface web complète de gestion MySQL.
 - `restart: always` — relance automatique du conteneur en cas d'arrêt.
 - `ports: "8082:80"` — accessible via http://localhost:8082.
@@ -193,14 +204,17 @@ Bloc racine qui regroupe la définition de tous les conteneurs du projet.
 - `volumes: phpmyadmin_data:/var/lib/phpmyadmin` — persiste les données internes de phpMyAdmin.
 
 ### `networks:`
+
 ```yaml
 networks:
   symfony_network:
     driver: bridge
 ```
+
 - Déclare le réseau privé `symfony_network` partagé par tous les services, avec le pilote `bridge` (le réseau Docker standard qui permet aux conteneurs de communiquer entre eux par leur nom).
 
 ### `volumes:`
+
 ```yaml
 volumes:
   db_data:
@@ -209,6 +223,7 @@ volumes:
   app_cache:
   nginx_logs:
 ```
+
 - Déclare les volumes nommés utilisés plus haut. Ils sont gérés par Docker et conservent les données (base, cache, logs) indépendamment du cycle de vie des conteneurs.
 
 ---
@@ -299,6 +314,7 @@ WORKDIR /var/www/html
 - `WORKDIR /var/www/html` — définit le répertoire de travail par défaut.
 
 ### Pourquoi utiliser ce Dockerfile ?
+
 L'image officielle `php:8.3-fpm` ne contient ni Composer, ni les extensions
 nécessaires (notamment `pdo_mysql`). Sans elles, les migrations Doctrine et la
 connexion à la base échouent. Ce Dockerfile **personnalise l'image** une fois
@@ -407,11 +423,11 @@ Or le conteneur `app` utilisait l'image **`php:8.2-fpm`** (8.2.31). Le fichier
 `vendor/composer/platform_check.php` détecte cette incompatibilité au démarrage
 et stoppe l'exécution.
 
-| Élément | Version PHP | Conséquence |
-|---|---|---|
-| Machine hôte (WinGet) | 8.3 | Composer verrouille des dépendances exigeant ≥ 8.3 |
-| Conteneur `app` (avant) | 8.2.31 | `platform_check.php` refuse → erreur fatale |
-| Conteneur `app` (après) | 8.3 | ✅ compatible |
+| Élément                 | Version PHP | Conséquence                                        |
+| ----------------------- | ----------- | -------------------------------------------------- |
+| Machine hôte (WinGet)   | 8.3         | Composer verrouille des dépendances exigeant ≥ 8.3 |
+| Conteneur `app` (avant) | 8.2.31      | `platform_check.php` refuse → erreur fatale        |
+| Conteneur `app` (après) | 8.3         | ✅ compatible                                      |
 
 **Solution :** aligner le conteneur sur PHP 8.3 en remplaçant l'image dans
 `docker-compose.yml` (et dans le `Dockerfile`) :
@@ -504,10 +520,10 @@ docker exec -it symfony_app php bin/console dbal:run-sql "SELECT id, email, role
 
 ![Données persistées dans la base](Screenshot/database_users.png)
 
-| Compte | Email | Mot de passe | Rôle |
-|---|---|---|---|
-| Administrateur | `admin@admin.com` | `password` | `ROLE_ADMIN` |
-| Utilisateur | `user@user.com` | `password` | `ROLE_USER` |
+| Compte         | Email             | Mot de passe | Rôle         |
+| -------------- | ----------------- | ------------ | ------------ |
+| Administrateur | `admin@admin.com` | `password`   | `ROLE_ADMIN` |
+| Utilisateur    | `user@user.com`   | `password`   | `ROLE_USER`  |
 
 ---
 
@@ -525,43 +541,11 @@ L'application fournit :
 
 Les accès sont protégés par le pare-feu de sécurité Symfony (`access_control`).
 
-| Page | URL |
-|---|---|
-| Accueil | http://localhost:8080/ |
-| Connexion | http://localhost:8080/login |
+| Page                  | URL                         |
+| --------------------- | --------------------------- |
+| Accueil               | http://localhost:8080/      |
+| Connexion             | http://localhost:8080/login |
 | Espace administrateur | http://localhost:8080/admin |
-| Espace utilisateur | http://localhost:8080/user |
+| Espace utilisateur    | http://localhost:8080/user  |
 
 ---
-
-## Livraison
-
-### Pousser l'image sur Docker Hub
-
-```bash
-# 1. Se connecter à Docker Hub
-docker login
-
-# 2. Étiqueter l'image avec votre identifiant Docker Hub
-docker tag symfony_app:latest <votre_user_dockerhub>/symfony_app:latest
-
-# 3. Pousser l'image
-docker push <votre_user_dockerhub>/symfony_app:latest
-```
-
-Puis, sur le site Docker Hub, ouvrir le dépôt et le partager avec le formateur
-(dépôt public, ou onglet *Collaborators* pour l'ajouter).
-
-### Pousser le projet sur GitHub
-
-```bash
-# Si Symfony a créé un dépôt git imbriqué dans app/, le retirer d'abord :
-Remove-Item -Recurse -Force app\.git
-
-# Depuis la racine du dépôt
-git add .
-git commit -m "Application Symfony : authentification admin/user"
-git push
-```
-
-Enfin, partager le dépôt GitHub avec le formateur (*Settings → Collaborators*).
