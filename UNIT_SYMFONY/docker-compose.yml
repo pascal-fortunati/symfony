@@ -1,6 +1,8 @@
 services:
   app:
-    image: php:8.3-fpm
+    build:
+      context: .
+    image: symfony_app:latest
     container_name: symfony_app
     working_dir: /var/www/html
     volumes:

@@ -43,7 +43,9 @@ Bloc racine qui regroupe la définition de tous les conteneurs du projet.
 ### Service `app` (PHP-FPM — le cœur de Symfony)
 ```yaml
   app:
-    image: php:8.3-fpm
+    build:
+      context: .
+    image: symfony_app:latest
     container_name: symfony_app
     working_dir: /var/www/html
     volumes:
@@ -54,9 +56,12 @@ Bloc racine qui regroupe la définition de tous les conteneurs du projet.
       - symfony_network
 ```
 - `app:` — nom du service ; c'est lui qui exécute le code PHP de Symfony.
-- `image: php:8.3-fpm` — utilise l'image officielle PHP 8.3 en version FPM
-  (FastCGI Process Manager), conçue pour dialoguer avec un serveur web comme Nginx.
-  La version 8.3 correspond à celle exigée par Symfony 7.4 et ses dépendances.
+- `build: context: .` — construit une image personnalisée à partir du `Dockerfile`
+  situé à la racine du projet (au lieu d'utiliser directement `php:8.3-fpm`). C'est
+  indispensable car l'image de base ne contient ni Composer ni l'extension
+  `pdo_mysql` requise pour se connecter à MySQL.
+- `image: symfony_app:latest` — nom donné à l'image construite (réutilisé ensuite
+  pour la pousser sur Docker Hub).
 - `container_name: symfony_app` — nom fixe et lisible donné au conteneur.
 - `working_dir: /var/www/html` — répertoire de travail par défaut à l'intérieur du conteneur.
 - `volumes:` — monte des dossiers entre la machine hôte et le conteneur.
@@ -242,32 +247,42 @@ nécessaires. Explication ligne par ligne et justification.
 
 ```dockerfile
 FROM php:8.3-fpm
-# Installer Composer
-RUN apt-get update && apt-get install -y curl unzip git
-RUN curl -sS https://getcomposer.org/installer | php \
-    && mv composer.phar /usr/local/bin/composer
+
+# Outils système et bibliothèques nécessaires à la compilation des extensions PHP
+RUN apt-get update && apt-get install -y \
+    curl \
+    unzip \
+    git \
+    libicu-dev \
+    libzip-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Extensions PHP requises par Symfony et Doctrine (connexion MySQL)
+RUN docker-php-ext-install pdo pdo_mysql intl zip opcache
+
+# Installer Composer (copié depuis l'image officielle)
+COPY --from=composer:latest /usr/bin/composer /usr/local/bin/composer
+
+WORKDIR /var/www/html
 ```
 
 - `FROM php:8.3-fpm` — image de base : PHP 8.3 en version FPM.
   - **Pourquoi ?** C'est la version PHP exigée par Symfony 7.4 et le format FPM permet à Nginx de lui déléguer l'exécution du PHP.
-- `# Installer Composer` — commentaire décrivant l'objectif de l'étape suivante.
-- `RUN apt-get update && apt-get install -y curl unzip git` — met à jour la liste des paquets puis installe `curl`, `unzip` et `git`.
-  - **Pourquoi ?** `curl` sert à télécharger l'installateur de Composer, `unzip` à décompresser les archives des dépendances, et `git` est requis par Composer pour récupérer certains paquets depuis leurs dépôts.
-  - L'option `-y` répond automatiquement « oui » aux invites pour permettre une construction non interactive.
-- `RUN curl -sS https://getcomposer.org/installer | php \` — télécharge l'installateur officiel de Composer et l'exécute avec PHP.
-  - `-sS` rend `curl` silencieux tout en affichant les éventuelles erreurs ; le `\` indique que la commande continue à la ligne suivante.
-- `    && mv composer.phar /usr/local/bin/composer` — déplace l'exécutable généré dans un dossier du `PATH` et le renomme `composer`.
-  - **Pourquoi ?** Pour pouvoir invoquer Composer simplement avec la commande `composer` depuis n'importe où dans le conteneur.
+- `RUN apt-get update && apt-get install -y curl unzip git libicu-dev libzip-dev` — installe les outils et bibliothèques système.
+  - **Pourquoi ?** `git`/`unzip`/`curl` sont utilisés par Composer ; `libicu-dev` et `libzip-dev` sont les bibliothèques nécessaires pour compiler les extensions `intl` et `zip`.
+  - `rm -rf /var/lib/apt/lists/*` nettoie le cache apt pour réduire la taille de l'image.
+- `RUN docker-php-ext-install pdo pdo_mysql intl zip opcache` — compile et active les extensions PHP.
+  - **Pourquoi ?** `pdo_mysql` est **indispensable** pour que Symfony/Doctrine se connecte à MySQL ; `intl` est requise par Symfony, `zip` par Composer, et `opcache` accélère l'exécution.
+- `COPY --from=composer:latest /usr/bin/composer /usr/local/bin/composer` — copie le binaire Composer depuis l'image officielle `composer`.
+  - **Pourquoi ?** Méthode propre et fiable pour disposer de Composer dans le conteneur sans script d'installation.
+- `WORKDIR /var/www/html` — définit le répertoire de travail par défaut.
 
 ### Pourquoi utiliser ce Dockerfile ?
-L'image officielle `php:8.3-fpm` ne contient pas Composer ni les outils de
-build. Ce Dockerfile permet de **personnaliser l'image** une fois pour toutes,
-afin de disposer d'un environnement prêt à installer les dépendances Symfony
-(`composer install`) et à exécuter les commandes du framework.
-
-> Remarque : pour que Docker Compose utilise cette image personnalisée, le
-> service `app` doit être construit à partir de ce `Dockerfile` (via une clé
-> `build: .` à la place de `image: php:8.3-fpm`).
+L'image officielle `php:8.3-fpm` ne contient ni Composer, ni les extensions
+nécessaires (notamment `pdo_mysql`). Sans elles, les migrations Doctrine et la
+connexion à la base échouent. Ce Dockerfile **personnalise l'image** une fois
+pour toutes afin d'obtenir un environnement complet et prêt à l'emploi, qui sera
+ensuite poussé sur Docker Hub.
 
 ---
 
@@ -393,3 +408,139 @@ docker compose up -d --build
 
 Après ce changement, l'erreur de plateforme disparaît et l'application
 fonctionne.
+
+### Problème 3 — Extensions PHP et Composer absents du conteneur
+
+En voulant lancer les migrations, deux blocages sont apparus dans le conteneur
+`app` : l'extension **`pdo_mysql`** était absente (impossible de se connecter à
+MySQL) et **Composer** n'était pas installé (le service utilisait `image:` au
+lieu de construire le `Dockerfile`).
+
+**Cause :** l'image de base `php:8.3-fpm` est volontairement minimale.
+
+**Solution :** enrichir le `Dockerfile` (extensions `pdo_mysql`, `intl`, `zip`,
+`opcache` + Composer) et faire pointer le service `app` sur `build: .` au lieu de
+`image: php:8.3-fpm`, puis reconstruire :
+
+```bash
+docker compose up -d --build app
+```
+
+---
+
+## Étape 7 — Test et migration des données dans la base
+
+> Toutes ces commandes s'exécutent **dans le conteneur** `symfony_app`.
+
+### 1. Configurer la connexion à la base
+
+Dans `app/.env`, la variable `DATABASE_URL` pointe vers le service MySQL du
+`docker-compose.yml` :
+
+```dotenv
+DATABASE_URL="mysql://symfony:symfony@symfony_db:3306/symfony?serverVersion=8.0&charset=utf8mb4"
+```
+
+### 2. Générer la migration
+
+La migration est générée automatiquement à partir des entités (ici l'entité
+`User`) :
+
+```bash
+docker exec -it symfony_app php bin/console make:migration
+```
+
+![Génération de la migration](Screenshot/migration_make.png)
+
+### 3. Exécuter la migration
+
+Cette commande crée les tables dans la base de données :
+
+```bash
+docker exec -it symfony_app php bin/console doctrine:migrations:migrate
+```
+
+![Exécution de la migration](Screenshot/migration_migrate.png)
+
+### 4. Charger les données de test (fixtures)
+
+Les comptes administrateur et utilisateur sont insérés via les fixtures :
+
+```bash
+docker exec -it symfony_app php bin/console doctrine:fixtures:load
+```
+
+![Chargement des fixtures](Screenshot/fixtures_load.png)
+
+### 5. Vérifier la persistance des données
+
+On vérifie que les comptes sont bien enregistrés (via phpMyAdmin
+http://localhost:8082 ou en SQL) :
+
+```bash
+docker exec -it symfony_app php bin/console dbal:run-sql "SELECT id, email, roles FROM user"
+```
+
+![Données persistées dans la base](Screenshot/database_users.png)
+
+| Compte | Email | Mot de passe | Rôle |
+|---|---|---|---|
+| Administrateur | `admin@admin.com` | `password` | `ROLE_ADMIN` |
+| Utilisateur | `user@user.com` | `password` | `ROLE_USER` |
+
+---
+
+## Développement de l'application
+
+> À partir d'ici (phase de code), conformément aux consignes, il n'y a plus de
+> captures d'écran ni d'explications détaillées.
+
+L'application fournit :
+
+- une **page d'accueil** publique avec un menu de connexion en haut à droite ;
+- une **page de connexion** (formulaire sécurisé) ;
+- un **espace administrateur** (`/admin`) réservé au rôle `ROLE_ADMIN` ;
+- un **espace utilisateur** (`/user`) réservé au rôle `ROLE_USER`.
+
+Les accès sont protégés par le pare-feu de sécurité Symfony (`access_control`).
+
+| Page | URL |
+|---|---|
+| Accueil | http://localhost:8080/ |
+| Connexion | http://localhost:8080/login |
+| Espace administrateur | http://localhost:8080/admin |
+| Espace utilisateur | http://localhost:8080/user |
+
+---
+
+## Livraison
+
+### Pousser l'image sur Docker Hub
+
+```bash
+# 1. Se connecter à Docker Hub
+docker login
+
+# 2. Étiqueter l'image avec votre identifiant Docker Hub
+docker tag symfony_app:latest <votre_user_dockerhub>/symfony_app:latest
+
+# 3. Pousser l'image
+docker push <votre_user_dockerhub>/symfony_app:latest
+```
+
+Puis, sur le site Docker Hub, ouvrir le dépôt et le partager avec le formateur
+(dépôt public, ou onglet *Collaborators* pour l'ajouter).
+
+### Pousser le projet sur GitHub
+
+```bash
+# Si Symfony a créé un dépôt git imbriqué dans app/, le retirer d'abord :
+Remove-Item -Recurse -Force app\.git
+
+# Depuis la racine du dépôt
+git add .
+git commit -m "Application Symfony : authentification admin/user"
+git push
+```
+
+Enfin, partager le dépôt GitHub avec le formateur (*Settings → Collaborators*).
