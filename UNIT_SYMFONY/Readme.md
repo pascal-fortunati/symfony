@@ -43,7 +43,7 @@ Bloc racine qui regroupe la définition de tous les conteneurs du projet.
 ### Service `app` (PHP-FPM — le cœur de Symfony)
 ```yaml
   app:
-    image: php:8.2-fpm
+    image: php:8.3-fpm
     container_name: symfony_app
     working_dir: /var/www/html
     volumes:
@@ -54,8 +54,9 @@ Bloc racine qui regroupe la définition de tous les conteneurs du projet.
       - symfony_network
 ```
 - `app:` — nom du service ; c'est lui qui exécute le code PHP de Symfony.
-- `image: php:8.2-fpm` — utilise l'image officielle PHP 8.2 en version FPM
+- `image: php:8.3-fpm` — utilise l'image officielle PHP 8.3 en version FPM
   (FastCGI Process Manager), conçue pour dialoguer avec un serveur web comme Nginx.
+  La version 8.3 correspond à celle exigée par Symfony 7.4 et ses dépendances.
 - `container_name: symfony_app` — nom fixe et lisible donné au conteneur.
 - `working_dir: /var/www/html` — répertoire de travail par défaut à l'intérieur du conteneur.
 - `volumes:` — monte des dossiers entre la machine hôte et le conteneur.
@@ -240,15 +241,15 @@ en y ajoutant Composer (le gestionnaire de dépendances de Symfony) et les outil
 nécessaires. Explication ligne par ligne et justification.
 
 ```dockerfile
-FROM php:8.2-fpm
+FROM php:8.3-fpm
 # Installer Composer
 RUN apt-get update && apt-get install -y curl unzip git
 RUN curl -sS https://getcomposer.org/installer | php \
     && mv composer.phar /usr/local/bin/composer
 ```
 
-- `FROM php:8.2-fpm` — image de base : PHP 8.2 en version FPM.
-  - **Pourquoi ?** C'est la version PHP attendue par Symfony et le format FPM permet à Nginx de lui déléguer l'exécution du PHP.
+- `FROM php:8.3-fpm` — image de base : PHP 8.3 en version FPM.
+  - **Pourquoi ?** C'est la version PHP exigée par Symfony 7.4 et le format FPM permet à Nginx de lui déléguer l'exécution du PHP.
 - `# Installer Composer` — commentaire décrivant l'objectif de l'étape suivante.
 - `RUN apt-get update && apt-get install -y curl unzip git` — met à jour la liste des paquets puis installe `curl`, `unzip` et `git`.
   - **Pourquoi ?** `curl` sert à télécharger l'installateur de Composer, `unzip` à décompresser les archives des dépendances, et `git` est requis par Composer pour récupérer certains paquets depuis leurs dépôts.
@@ -259,11 +260,136 @@ RUN curl -sS https://getcomposer.org/installer | php \
   - **Pourquoi ?** Pour pouvoir invoquer Composer simplement avec la commande `composer` depuis n'importe où dans le conteneur.
 
 ### Pourquoi utiliser ce Dockerfile ?
-L'image officielle `php:8.2-fpm` ne contient pas Composer ni les outils de
+L'image officielle `php:8.3-fpm` ne contient pas Composer ni les outils de
 build. Ce Dockerfile permet de **personnaliser l'image** une fois pour toutes,
 afin de disposer d'un environnement prêt à installer les dépendances Symfony
 (`composer install`) et à exécuter les commandes du framework.
 
 > Remarque : pour que Docker Compose utilise cette image personnalisée, le
 > service `app` doit être construit à partir de ce `Dockerfile` (via une clé
-> `build: .` à la place de `image: php:8.2-fpm`).
+> `build: .` à la place de `image: php:8.3-fpm`).
+
+---
+
+## Étape 6 — Installation de Symfony et mise en route
+
+### 1. Création du projet Symfony
+
+Le projet est généré dans le dossier `app/` avec la commande suivante :
+
+```bash
+symfony new app --version="7.4" --webapp
+```
+
+L'option `--version="7.4"` fixe la version de Symfony et `--webapp` installe le
+pack complet (Twig, Doctrine, formulaires, etc.) pour une application web.
+
+![Création du projet Symfony 7.4](Screenshot/new_project_symfony.png)
+
+### 2. Construction et démarrage des conteneurs
+
+On lance ensuite l'ensemble de la stack Docker :
+
+```bash
+docker compose up -d --build
+```
+
+Docker télécharge les images (PHP, Nginx, MySQL, Adminer, phpMyAdmin)...
+
+![Téléchargement des images Docker](Screenshot/docker_build.png)
+
+...puis crée le réseau, les volumes et démarre tous les conteneurs.
+
+![Conteneurs et volumes créés](Screenshot/docker_build_finish.png)
+
+### 3. Génération de la clé secrète de l'application
+
+Symfony utilise une variable `APP_SECRET` (dans le fichier `.env`) pour sécuriser
+les sessions, les jetons CSRF, etc. On génère une valeur aléatoire avec :
+
+```bash
+php -r "echo bin2hex(random_bytes(32)).PHP_EOL;"
+```
+
+![Génération de la clé secrète](Screenshot/key_generate.png)
+
+### 4. Réglage des permissions dans le conteneur
+
+On entre dans le conteneur `app` pour donner les bons droits au dossier de
+travail et au cache de Symfony (sinon Symfony ne peut pas écrire dans `var/`) :
+
+```bash
+docker exec -it symfony_app bash
+chown -R www-data:www-data /var/www/html
+chmod -R 775 /var/www/html/var
+exit
+```
+
+- `chown -R www-data:www-data ...` — attribue les fichiers à l'utilisateur `www-data` (celui qui exécute PHP-FPM/Nginx) de façon récursive (`-R`).
+- `chmod -R 775 /var/www/html/var` — donne les droits de lecture/écriture/exécution au propriétaire et au groupe sur le dossier `var/` (cache et logs de Symfony).
+
+![Réglage des permissions chown / chmod](Screenshot/chown_chmod.png)
+
+---
+
+## Problèmes rencontrés et solutions
+
+### Problème 1 — Composer ne peut pas décompresser (extension `zip` manquante)
+
+À la création du projet, Composer a échoué avec :
+
+> The zip extension and unzip/7z commands are both missing, skipping.
+
+**Cause :** le PHP en ligne de commande (installé via WinGet) n'avait pas
+l'extension `zip` activée, et ni `unzip` ni `7z` n'étaient présents. Composer ne
+pouvait donc pas extraire les archives téléchargées.
+
+**Solution :** activer l'extension `zip` dans le `php.ini` utilisé par la ligne
+de commande, en décommentant la ligne :
+
+```ini
+;extension=zip      ->     extension=zip
+```
+
+(La DLL `php_zip.dll` était bien présente dans le dossier `ext/`, et
+`extension_dir = "ext"` était correctement défini.) Après cela, la commande
+`symfony new` s'est terminée correctement.
+
+### Problème 2 — Version de PHP incompatible (8.2 vs 8.3)
+
+En ouvrant l'application via Docker (http://localhost:8080), l'erreur fatale
+suivante est apparue :
+
+![Erreur de version PHP 8.2 / 8.3](Screenshot/error_version_php.png)
+
+> Fatal error: Composer detected issues in your platform: Your Composer
+> dependencies require a PHP version ">= 8.3.0". You are running 8.2.31.
+
+**Cause :** le projet Symfony a été créé avec le PHP de la machine hôte
+(**8.3**), donc Composer a verrouillé des dépendances exigeant **PHP ≥ 8.3**.
+Or le conteneur `app` utilisait l'image **`php:8.2-fpm`** (8.2.31). Le fichier
+`vendor/composer/platform_check.php` détecte cette incompatibilité au démarrage
+et stoppe l'exécution.
+
+| Élément | Version PHP | Conséquence |
+|---|---|---|
+| Machine hôte (WinGet) | 8.3 | Composer verrouille des dépendances exigeant ≥ 8.3 |
+| Conteneur `app` (avant) | 8.2.31 | `platform_check.php` refuse → erreur fatale |
+| Conteneur `app` (après) | 8.3 | ✅ compatible |
+
+**Solution :** aligner le conteneur sur PHP 8.3 en remplaçant l'image dans
+`docker-compose.yml` (et dans le `Dockerfile`) :
+
+```yaml
+image: php:8.2-fpm     ->     image: php:8.3-fpm
+```
+
+Puis reconstruire la stack :
+
+```bash
+docker compose down
+docker compose up -d --build
+```
+
+Après ce changement, l'erreur de plateforme disparaît et l'application
+fonctionne.
